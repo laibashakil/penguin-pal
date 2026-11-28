@@ -2,6 +2,14 @@
 
 All notable changes to Penguin Pal. Dates are YYYY-MM-DD.
 
+## [Unreleased]
+
+### Added
+- **Throw physics:** a fling carries the mouse's speed, with gravity, air drag, bounces off the screen edges and bouncy hard landings. Being thrown is playtime now, not a reason to get angry, and counts toward your friendship.
+- **Stay in a corner:** right-click ▸ Stay in a corner ▸ Left or Right. It stops wandering and keeps busy in place: ice fishing, building an igloo, knitting, reading, juggling snowballs and sipping cocoa. It waddles back after you play with it, and only you switch it off.
+- **Tummy rubs vs head pats:** sliding from its tummy up to its head mid-rub now switches tickles to pats (and back), and patting its head calms a laughing fit.
+- **Nap time lasts:** a nap you start from the menu goes on until you wake it. Reminders still show, but nothing else wakes it or makes it cross.
+
 ## [4.0.0] - 2026-11-28
 
 ### Added

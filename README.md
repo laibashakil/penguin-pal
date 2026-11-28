@@ -71,7 +71,9 @@ Everything works with just your mouse, and you don't even have to click:
 | **Hover over it while it naps** | It mumbles in its sleep (*"...strawberries..."*). Wiggle to wake it up. |
 | **Hover over it late at night** | It says goodnight and tucks itself in under a blanket. |
 | **Click** | A happy hop. Five quick clicks make it dizzy. |
-| **Drag** | Pick it up and drop it on a window or the taskbar. |
+| **Drag** | Pick it up and drop it on a window or the taskbar. Fling it and it flies, bounces off the screen edges and bounces on hard landings. It loves being thrown: *"wheeeee!"*, *"again! again!"* |
+| **Right-click > Play > Nap time** | Tucks it in under a blanket. It sleeps until you wake it (wiggle or click). Reminders still pop up. |
+| **Right-click > Stay in a corner** | Pick left or right. It waddles over and keeps itself busy there while you work. Pick *No, roam around* to set it free. |
 | **Right-click** | The menu: feed it, play, pomodoro, notes, friendship, settings. |
 
 ## Features
@@ -87,6 +89,7 @@ Everything works with just your mouse, and you don't even have to click:
 - **Keeps your notes:** right-click ▸ **Us ▸ Notes for me...** and it brings them up later at random (*"psst, you told me: call mama"*).
 - **Typing buddy:** sways along with music notes when you type steadily, and nudges you after a long stretch of scrolling.
 - **Birthday mode:** a party hat and confetti all day on your birthday.
+- **Stays in its corner when you ask:** right-click ▸ **Stay in a corner ▸ Left** or **Right** and it stops wandering. It goes ice fishing (and eats what it catches), builds an igloo block by block, knits a scarf, reads a tiny book and gasps at the plot twist, juggles snowballs (one sometimes lands on its head) and sips hot cocoa. You can still pet, feed and throw it; afterwards it waddles back. It stays that way until you pick **No, roam around**.
 - **Games and snacks:** feed it strawberries, fish or cake (each with its own reaction), or play *Chase my mouse*, where it flies after your cursor.
 
 <p align="center"><img src="docs/images/gifts.png" alt="Gifts Pingu brings: flower, shell, shiny pebble, feather, star, snowflake, heart gem, golden fish" width="760"></p>
@@ -99,7 +102,6 @@ Pingu is never mean and always forgives you, but it has limits:
 |---|---|
 | keep clicking it while it's dizzy | puffs up red: *"STOP POKING ME!!"* |
 | keep tickling after it can't breathe | *"i said STOP hehe... no really. hmph."* |
-| throw it around (4 drops in a minute) | *"i'm not a toy!!"* |
 | wake it up 4 times in 10 minutes | turns its back on you: *"hmph. NOT waking up."* |
 | minimize the window it's on 3 times in a minute | *"you did that on purpose!!"* |
 | ignore 3 almost-over prayer alerts | stomps: *"i told you 3 times!!"* |
@@ -295,6 +297,7 @@ penguin-pal/
 │   ├── modes.py              one method per mode (idle, walk, sleep, chase, ...)
 │   ├── closeness.py          petting, tickling, cuddles, eyes, moods, gifts, friendship
 │   ├── anger.py              getting (cutely) angry, and making up
+│   ├── corner.py             staying in a corner and keeping busy there
 │   ├── health.py             water, stretch and prayer reminders, pomodoro hooks
 │   ├── claude.py             reacting to Claude Code
 │   ├── claude_hook.py        the tiny script Claude Code runs

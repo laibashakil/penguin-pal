@@ -1,6 +1,6 @@
 """Getting (cutely) angry.
 
-Pingu gets angry when it's poked, thrown or woken too much, and when you ignore the things
+Pingu gets angry when it's poked or woken too much, and when you ignore the things
 it reminds you about. It is never mean and always forgives you: anger fades on its own after
 ``angry_max_min`` minutes, and a snack, a "Say sorry" or a few slow, gentle pets fix it sooner.
 Turn it off with ``"can_get_angry": false`` in settings.
@@ -17,7 +17,7 @@ from . import config as cfg
 from .prayer import clock
 
 # ordinary moods that anger replaces (alerts, falls, drags etc. still happen)
-CALM_MODES = ("idle", "walk", "happy", "wave", "cowork")
+CALM_MODES = ("idle", "walk", "happy", "wave", "cowork", "busy", "homing")
 # lines that make leaving right afterwards feel rude
 NICE_LINES = ("pet", "cuddle", "cuddle_long", "loved", "unlonely", "levelup", "forgive", "forgive_food",
               "sorry", "gift", "good_morning", "goodnight")
@@ -39,7 +39,6 @@ class AngerMixin:
         # what it keeps count of
         self.dizzy_pokes = 0
         self.laugh_tickles = 0
-        self.throws = []
         self.knocks = []
         self.water_ignored = 0
         self.stand_ignored = 0
@@ -57,8 +56,8 @@ class AngerMixin:
     def get_angry(self, reason, sulk=False, **fmt):
         """Start being angry. Returns False if anger is off, or it only just forgave you."""
         now = time.time()
-        if not cfg.CAN_GET_ANGRY or now < self.calm_until:
-            return False
+        if not cfg.CAN_GET_ANGRY or now < self.calm_until or self.in_deep_nap():
+            return False                          # (can't be cross while fast asleep)
         self.angry_until = now + cfg.ANGRY_MAX_MIN * 60
         self.anger_reason = reason
         self.makeup = 0
@@ -190,14 +189,6 @@ class AngerMixin:
         if self.laugh_tickles >= 25:
             self.laugh_tickles = 0
             return self.get_angry("tickle")
-        return False
-
-    def note_throw(self):
-        now = time.time()
-        self.throws = [t for t in self.throws if now - t < 60] + [now]
-        if len(self.throws) >= 4:
-            self.throws = []
-            return self.get_angry("thrown")
         return False
 
     def note_knock(self):

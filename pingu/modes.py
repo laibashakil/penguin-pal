@@ -57,7 +57,7 @@ class ModesMixin:
     def _mode_sleep(self):
         self.hop = 0
         self.frame = "sleep1" if (self.tick // 30) % 2 == 0 else "sleep2"
-        if not self.away:
+        if not self.away and not self.deep_nap:         # a nap you started lasts until you wake it
             self.mode_ticks -= 1
             if self.mode_ticks <= 0:
                 self.set_mode("idle")
@@ -336,24 +336,50 @@ class ModesMixin:
             self.add_spark(random.uniform(8, 36))
 
     def _mode_falling(self):
+        """Thrown or dropped: gravity, air drag, bouncing off the screen edges and hard landings."""
         S = self.S
         sp = self.S / 3
         self.frame = "dangle"
         prev = self.feet_y()
-        self.vy += 0.9 * sp
+        self.vy = min(self.vy + 0.9 * sp, 40 * sp)            # gravity, up to a top speed
+        self.vx *= 0.99                                        # air drag
+        self.x += self.vx
         self.y += self.vy
-        if self.vy > 0:
-            land = self.try_land(prev, self.feet_y())
-            if land:
-                self.platform, self.plat_rect = land
-                self.y = self.floor()
-                self.vy = 0
-                self.set_mode("happy")
-            elif self.y >= self.area[3] - self.h + FEET_GAP * S:
-                self.y = self.area[3] - self.h + FEET_GAP * S
-                self.x = min(max(self.x, self.area[0] - self.w * 0.1), self.area[2] - self.w * 0.9)
-                self.vy = 0
-                self.set_mode("happy")
+        if abs(self.vx) > 1:
+            self.facing_left = self.vx < 0
+
+        left, right = self.area[0] - self.w * 0.1, self.area[2] - self.w * 0.9
+        if not left <= self.x <= right:                        # hit the side of the screen
+            self.x = min(max(self.x, left), right)
+            if abs(self.vx) > 15 * sp and random.random() < 0.5:
+                self.say("bonk", force=True)
+            self.vx = -self.vx * 0.5
+        top = self.area[1] - OFF_Y * S
+        if self.y < top:                                       # hit the top of the screen
+            self.y = top
+            self.vy = -self.vy * 0.5
+
+        if self.vy <= 0:
+            return
+        land = self.try_land(prev, self.feet_y())
+        if land:
+            surface = land[1][1]
+        elif self.y >= self.area[3] - self.h + FEET_GAP * S:
+            surface = self.area[3]
+        else:
+            return
+        self.y = surface - self.h + FEET_GAP * S
+        if self.vy > 8 * sp:                                   # landed hard: bounce
+            self.vy = -self.vy * 0.4
+            self.vx *= 0.7
+            return
+        if land:
+            self.platform, self.plat_rect = land
+        self.vx = self.vy = 0
+        self.set_mode("happy")
+        if self.thrown and random.random() < 0.6:
+            self.say("dropped", force=True)              # "again! again!"
+        self.thrown = False
 
     def _mode_jump(self):
         j = self.jump

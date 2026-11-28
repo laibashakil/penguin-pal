@@ -95,6 +95,205 @@ class PenguinTest(unittest.TestCase):
         self.wiggle(20)
         self.assertEqual(P.mode, "startled")
 
+    def test_sliding_from_tummy_to_head_turns_tickles_into_pats(self):
+        P = self.P
+        self.wiggle(26)
+        self.assertEqual(P.mode, "giggle")
+        self.wiggle(26, n=10)                            # keeps tickling...
+        self.assertEqual(P.mode, "giggle")
+        self.wiggle(12, n=2)                             # passing over the head isn't enough
+        self.assertEqual(P.mode, "giggle")
+        self.wiggle(12, n=4)                             # ...but patting there is
+        self.assertEqual(P.mode, "pet")
+        self.wiggle(26, n=4)                             # and back down to the tummy
+        self.assertEqual(P.mode, "giggle")
+
+    def test_patting_the_head_calms_a_laughing_penguin(self):
+        P = self.P
+        P.set_mode("laugh")
+        P.mode_ticks = 40
+        self.wiggle(12, n=40)                            # head pats, not more tickling
+        self.assertEqual(P.mode, "pet")
+        self.assertFalse(P.is_angry())
+
+    def test_a_nap_you_start_lasts_until_you_wake_it(self):
+        P = self.P
+        P.by_you(P.nap)()
+        self.assertEqual(P.mode, "sleep")
+        self.assertTrue(P.tucked)
+        P.mode_ticks = 1                                 # an ordinary nap would end now
+        self.step(60)
+        P.react("alert")                                 # reminders and Claude don't wake it
+        P.set_mode("cowork")
+        self.assertFalse(P.get_angry("poke"))
+        n = len(self.said)
+        P.say("cc_hello", force=True)
+        self.assertEqual(len(self.said), n)              # no chatter in its sleep...
+        P.say("water", force=True)
+        self.assertEqual(len(self.said), n + 1)          # ...but reminders still show
+        self.assertEqual(P.mode, "sleep")
+        P.last_mx, P.last_mdir, P.pet_moves = None, 0, []
+        self.wiggle(20)                                  # you wake it
+        self.assertEqual(P.mode, "startled")
+        self.assertFalse(P.deep_nap)
+
+    def test_a_click_wakes_a_nap_you_started(self):
+        P = self.P
+        P.by_you(P.nap)()
+        self.click()
+        self.assertEqual(P.mode, "happy")
+
+    def test_naps_it_takes_by_itself_still_end(self):
+        P = self.P
+        P.set_mode("sleep")
+        P.mode_ticks = 1
+        self.step(5)
+        self.assertNotEqual(P.mode, "sleep")
+
+    # ---- staying in a corner ----
+    def go_home(self, limit=900):
+        for _ in range(limit):
+            if self.P.mode == "busy":
+                return
+            self.step(1)
+        self.fail("never got busy in its corner (mode %s)" % self.P.mode)
+
+    def test_corner_mode_walks_over_and_keeps_busy_without_wandering(self):
+        P = self.P
+        P.x = (P.area[0] + P.area[2]) / 2
+        P.by_you(P.set_corner, "right")()
+        self.assertEqual(P.corner_var.get(), "right")
+        self.go_home()
+        home = P.corner_x()
+        self.assertEqual(P.x, home)
+        self.assertTrue(P.facing_left)                   # faces the middle of the screen
+        modes, seen = set(), set()
+        P.lonely_cache, P.next_seek = True, 0            # lonely: normally it would come find you
+        for _ in range(40):
+            P.choose_next()
+            modes.add(P.mode)
+            if P.mode == "busy":
+                seen.add(P.activity)
+            self.assertEqual(P.x, home)
+        self.assertFalse(modes & {"walk", "seek", "jump", "homing"})
+        self.assertGreaterEqual(len(seen), 4)
+
+    def test_every_corner_activity_plays_through(self):
+        P = self.P
+        P.check_reminders = lambda: None                 # no prayer/water interruptions here
+        P.set_corner("left")
+        P.x = P.corner_x()
+        for act in ("fish", "igloo", "knit", "read", "juggle", "cocoa"):
+            P.start_busy(act, ticks=150)
+            self.assertEqual((P.mode, P.activity), ("busy", act))
+            self.assertFalse(P.facing_left)
+            drew = False
+            while P.act_t < 145:                         # (the app's own timer ticks too)
+                self.step(1)
+                self.assertEqual(P.mode, "busy", act)
+                drew = drew or bool(P.props)
+            self.assertTrue(drew, act)
+            P.act_drop = True
+        self.step(5)
+        self.assertEqual(P.x, P.corner_x())
+
+    def test_after_playing_it_goes_back_to_its_corner(self):
+        P = self.P
+        P.set_corner("left")
+        P.x = P.corner_x()
+        P.start_busy("knit")
+        P.x, P.y = P.corner_x() + 300, P.area[1] + 100
+        P.fall(vx=5)                                     # thrown out of its corner
+        self.land()
+        P.mode_ticks = 1
+        self.go_home()
+        self.assertEqual(P.x, P.corner_x())
+
+    def test_claude_working_still_means_the_laptop(self):
+        P = self.P
+        P.set_corner("right")
+        P.x = P.corner_x()
+        P.cc_sessions["s"] = time.time()
+        P.start_busy()
+        self.assertEqual(P.mode, "cowork")
+        P.cc_sessions.clear()
+
+    def test_roaming_again(self):
+        P = self.P
+        P.set_corner("left")
+        P.x = P.corner_x()
+        P.start_busy("read")
+        P.by_you(P.set_corner, None)()
+        self.assertEqual((P.corner, P.mode, P.corner_var.get()), (None, "idle", ""))
+        random.seed(3)
+        modes = set()
+        for _ in range(40):
+            P.set_mode("idle")
+            P.choose_next()
+            modes.add(P.mode)
+        self.assertIn("walk", modes)
+        self.assertNotIn("busy", modes)
+
+    # ---- throwing ----
+    def throw(self, dx, dy, stop_first=False):
+        P = self.P
+        P.on_down(ev(500, 500))
+        P.on_drag(ev(500 + dx, 500 + dy))
+        if stop_first:                                   # held still for a moment before letting go
+            P.drag_trail = [(t - 1, x, y) for t, x, y in P.drag_trail]
+        P.on_up(ev(500 + dx, 500 + dy))
+
+    def land(self, limit=400):
+        for _ in range(limit):
+            if self.P.mode != "falling":
+                return
+            self.step(1)
+        self.fail("never landed")
+
+    def test_throw_carries_momentum_and_lands(self):
+        P = self.P
+        P.x = P.area[0] + 50
+        self.throw(60, -20)
+        self.assertGreater(P.vx, 0)
+        self.assertLess(P.vy, 0)                         # flies up first
+        x0 = P.x
+        self.step(5)
+        self.assertGreater(P.x, x0)
+        self.land()
+        self.assertEqual(P.y, P.floor())
+
+    def test_throw_bounces_off_the_screen_edge(self):
+        P = self.P
+        P.x, P.y = P.area[2] - P.w, P.area[1] + 50       # up high, by the right edge
+        self.throw(60, 0)
+        bounced = False
+        for _ in range(60):
+            self.step(1)
+            bounced = bounced or P.vx < 0
+            self.assertLessEqual(P.x, P.area[2] - P.w * 0.9)
+        self.assertTrue(bounced)
+
+    def test_hard_landing_bounces(self):
+        P = self.P
+        P.y = P.area[1]
+        P.fall()
+        up = False
+        for _ in range(400):
+            self.step(1)
+            up = up or (P.mode == "falling" and P.vy < 0)
+            if P.mode != "falling":
+                break
+        self.assertTrue(up)
+        self.assertEqual(P.y, P.floor())
+
+    def test_gentle_drop_is_not_a_throw(self):
+        P = self.P
+        for _ in range(5):
+            self.throw(40, -40, stop_first=True)
+            self.assertEqual((P.vx, P.vy), (0.0, 0.0))
+            self.land()
+        self.assertFalse(P.thrown)
+
     def test_resting_mouse_cuddles(self):
         P = self.P
         self.ptr = (int(P.x + 19 * P.S), int(P.y + 26 * P.S))
@@ -176,15 +375,18 @@ class PenguinTest(unittest.TestCase):
         self.wiggle(26, n=30)
         self.assertAngry()
 
-    def test_angry_3_thrown_around(self):
+    def test_throwing_is_play_not_anger(self):
         P = self.P
-        for _ in range(4):
-            P.on_down(ev(100, 100))
-            P.on_drag(ev(140, 60))
-            P.on_up(ev(140, 60))
-        self.assertTrue(P.is_angry())
-        self.step(200)                                   # lands, then the outburst plays
-        self.assertIn(P.mode, ("angry", "sulk"))
+        b = P.stats.setdefault("bond", {})
+        pts, throws = b.get("pts", 0), b.get("throws", 0)
+        for _ in range(8):
+            P.x, P.y = P.area[0] + 200, P.area[1] + 200
+            self.throw(60, -30)
+            self.assertTrue(P.thrown)
+            self.land()
+        self.assertFalse(P.is_angry())
+        self.assertEqual(P.stats["bond"]["throws"], throws + 8)
+        self.assertEqual(P.stats["bond"]["pts"], pts + 8)
 
     def test_angry_4_woken_too_often(self):
         P = self.P
@@ -265,7 +467,7 @@ class PenguinTest(unittest.TestCase):
         P.get_angry("water")
         P.calm_until = 0
         P.feed("fish")                                   # forgives, then the fish drops
-        P.get_angry("thrown")
+        P.get_angry("poke")
         for _ in range(3):
             self.click()
         self.assertEqual(P.mode, "feeding")
@@ -369,11 +571,11 @@ class PenguinTest(unittest.TestCase):
 
     def test_say_sorry_and_calming_down_on_its_own(self):
         P = self.P
-        P.get_angry("thrown")
+        P.get_angry("poke")
         P.say_sorry()
         self.assertFalse(P.is_angry())
         P.calm_until = 0
-        P.get_angry("thrown")
+        P.get_angry("poke")
         P.angry_until = time.time() - 1                 # time's up
         self.step(160)
         self.assertFalse(P.is_angry())
@@ -397,6 +599,8 @@ class PenguinTest(unittest.TestCase):
     def test_runs_for_a_while_without_errors(self):
         random.seed(1)
         self.P.set_mode("walk")
+        self.step(600)
+        self.P.set_corner("left")                        # and a while in its corner
         self.step(600)
 
 
