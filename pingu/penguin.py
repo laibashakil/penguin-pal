@@ -2,6 +2,7 @@
 
 import datetime
 import json
+import math
 import random
 import time
 import tkinter as tk
@@ -38,6 +39,7 @@ from .art import (
 from .bubble import Bubble
 from .claude import ClaudeMixin
 from .closeness import ClosenessMixin
+from .corner import CornerMixin
 from .dialogs import DialogsMixin
 from .health import HealthMixin
 from .lines import LINES
@@ -56,8 +58,14 @@ from .winapi import (
     work_area,
 )
 
+TICK = 0.033            # seconds per animation tick
+THROW_SPEED = 6         # px/tick at pixel size 3: faster than this counts as a throw
+MAX_SPEED = 40          # px/tick at pixel size 3: the hardest possible throw
+# what it still says in a nap you started: reminders, sleep talk and the pomodoro
+NAP_LINES = ("prayer_", "stand", "water", "pomo_", "stir", "nap")
 
-class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, DialogsMixin):
+
+class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, CornerMixin, DialogsMixin):
     """Pingu: one see-through, always-on-top window, updated about 30 times a second by think()."""
 
     def __init__(self, first_run=False):
@@ -96,7 +104,11 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
         self.tick = 0
         self.blink = 0
         self.dir = 1
-        self.vy = 0.0
+        self.vx = self.vy = 0.0
+        self.drag_trail = []        # recent (time, x, y) mouse samples, for the throw speed
+        self.thrown = False         # flying because you threw it (it loves that)
+        self.deep_nap = False       # you put it to bed: it sleeps until you wake it
+        self.user_action = False    # True while handling something you did (click, menu)
         self.down = False
         self.dragging = False
         self.platform = None        # hwnd of the window it's standing on (None = taskbar)
@@ -114,6 +126,7 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
         self.init_claude()
         self.init_closeness()
         self.init_anger()
+        self.init_corner()
         self.pomo = Pomodoro(self)   # its own little timer window
 
         self.area = work_area(root)
@@ -146,29 +159,33 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
 
         self.menu = tk.Menu(root, tearoff=0)
         if cfg.PRAYER_REMINDERS:
-            self.menu.add_command(label="I've prayed", command=self.mark_prayed)
+            self.menu.add_command(label="I've prayed", command=self.by_you(self.mark_prayed))
             self.prayed_idx = self.menu.index("end")
             self.prayer_menu = submenu("Prayer")
             self.prayer_menu.add_command(label="Prayer times today", command=self.show_prayer_times)
             self.prayer_menu.add_command(label="Pause prayer reminders till Fajr", command=self.toggle_prayer_pause)
             self.menu.add_separator()
-        self.menu.add_command(label="I drank water", command=self.drank_water)
-        self.menu.add_command(label="I stretched", command=self.stretched)
+        self.menu.add_command(label="I drank water", command=self.by_you(self.drank_water))
+        self.menu.add_command(label="I stretched", command=self.by_you(self.stretched))
         self.menu.add_command(label="My day so far", command=self.show_day)
         self.menu.add_separator()
         feed = submenu("Feed")
-        feed.add_command(label="Strawberry", command=self.feed)
-        feed.add_command(label="Fish", command=lambda: self.feed("fish"))
-        feed.add_command(label="Cake", command=lambda: self.feed("cake"))
+        feed.add_command(label="Strawberry", command=self.by_you(self.feed))
+        feed.add_command(label="Fish", command=self.by_you(self.feed, "fish"))
+        feed.add_command(label="Cake", command=self.by_you(self.feed, "cake"))
         play = submenu("Play")
-        play.add_command(label="Chase my mouse", command=self.start_chase)
-        play.add_command(label="Climb a window", command=lambda: self.try_climb(force=True))
-        play.add_command(label="Go for a walk", command=lambda: self.set_mode("walk"))
-        play.add_command(label="Nap time", command=lambda: self.set_mode("sleep"))
-        play.add_command(label="Say something!", command=lambda: self.chatter(force=True))
+        play.add_command(label="Chase my mouse", command=self.by_you(self.start_chase))
+        play.add_command(label="Climb a window", command=self.by_you(self.try_climb, True))
+        play.add_command(label="Go for a walk", command=self.by_you(self.set_mode, "walk"))
+        play.add_command(label="Nap time", command=self.by_you(self.nap))
+        play.add_command(label="Say something!", command=self.by_you(self.chatter, True))
+        corner = submenu("Stay in a corner")
+        for label, side in (("Left corner", "left"), ("Right corner", "right"), ("No, roam around", "")):
+            corner.add_radiobutton(label=label, variable=self.corner_var, value=side,
+                                   command=self.by_you(self.set_corner, side))
         pomo = submenu("Pomodoro")
         pomo.add_command(label="Start (%d min focus / %d min break)" % (cfg.POMO_FOCUS_MIN, cfg.POMO_BREAK_MIN),
-                         command=self.start_pomo)
+                         command=self.by_you(self.start_pomo))
         pomo.add_command(label="Stop", command=self.stop_pomo)
         us = submenu("Us")
         us.add_command(label="Our friendship <3", command=self.show_bond)
@@ -176,7 +193,7 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
         us.add_command(label="Notes for me...", command=self.open_notes)
         us.add_command(label="Claude tasks today?", command=lambda: self.bubble.show(
             "%d claude tasks today!" % self.tasks_today()))
-        self.menu.add_command(label="Say sorry", command=self.say_sorry)
+        self.menu.add_command(label="Say sorry", command=self.by_you(self.say_sorry))
         self.menu.add_separator()
         self.menu.add_command(label="Settings...", command=self.open_settings)
         self.menu.add_command(label="Connect to Claude Code...", command=self.connect_claude)
@@ -206,6 +223,8 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
     def say(self, kind, force=False, ticks=None, **fmt):
         if self.bubble.visible and not force:
             return
+        if self.in_deep_nap() and not self.user_action and not kind.startswith(NAP_LINES):
+            return                                # fast asleep: no chatter
         if kind in NICE_LINES:
             self.last_nice = time.time()          # (leaving right after this makes it huffy)
         text = random.choice(LINES[kind]).replace("{name}", cfg.NAME).replace("{pet}", cfg.PET_NAME)
@@ -231,12 +250,13 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
     def place(self):
         self.root.geometry("%dx%d+%d+%d" % (self.w, self.h, int(self.x), int(self.y)))
 
-    def fall(self, kind=None, vy=0.0):
+    def fall(self, kind=None, vy=0.0, vx=0.0):
         self.berry = None
         self.platform = None
         self.plat_rect = None
         self.mode = "falling"
-        self.vy = vy
+        self.vx, self.vy = vx, vy
+        self.thrown = False
         if kind:
             self.say(kind, force=True)
         if kind == "vanished":
@@ -276,7 +296,32 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
             kind = "any"
         self.say(kind, force=force)
 
+    def by_you(self, fn, *args):
+        """Wrap a menu command: things you ask for can wake it from a nap you started."""
+        def run():
+            self.user_action = True
+            try:
+                return fn(*args)
+            finally:
+                self.user_action = False
+        return run
+
+    def in_deep_nap(self):
+        return self.deep_nap and self.mode == "sleep"
+
+    def nap(self):
+        """Nap time from the menu: tucked in, and it sleeps until you wake it up."""
+        self.set_mode("sleep")
+        if self.mode == "sleep":
+            self.deep_nap = True
+            self.tucked = True
+            self.say("nap", force=True)
+
     def set_mode(self, m):
+        if self.in_deep_nap() and m != "sleep" and not self.user_action:
+            return                # you put it to bed: only you can wake it
+        if m != "sleep":
+            self.deep_nap = False
         if self.mode == "chase" and getattr(self, "chase_armed", False) and m != "chase":
             self.hop = 0
             self.fall()           # it's flying mid-chase: drop down instead of teleporting to the floor
@@ -366,6 +411,9 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
         self.say("chase_start", force=True)
 
     def choose_next(self):
+        if self.corner:
+            self.corner_next()                # asked to stay put: keep busy in the corner
+            return
         now = time.time()
         if self.lonely_cache and now > self.next_seek:
             self.next_seek = now + 180
@@ -468,14 +516,16 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
             self.refresh_moods()
             if self.maybe_good_morning(idle):
                 pass
-            elif not self.away and idle > cfg.AWAY_SECONDS and self.mode in ("idle", "walk", "sleep", "cuddle"):
+            elif not self.away and idle > cfg.AWAY_SECONDS and self.mode in ("idle", "walk", "sleep", "cuddle", "busy", "homing"):
                 self.away = True
-                self.set_mode("sleep")
-                self.say("sleepy", force=True)
+                if not self.in_deep_nap():
+                    self.set_mode("sleep")
+                    self.say("sleepy", force=True)
             elif self.away and idle < 2:
                 self.away = False
-                self.set_mode("wave")
-                self.say("back", force=True)
+                if not self.in_deep_nap():
+                    self.set_mode("wave")
+                    self.say("back", force=True)
             try:
                 self.check_reminders()
             except Exception:
@@ -524,6 +574,9 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
         handler = getattr(self, "_mode_" + m, None)
         if handler is not None:
             handler()
+
+        if self.mode != "sleep":
+            self.deep_nap = False                 # dragged, fed or fell: the nap is over
 
         # stick to the floor / window top
         if self.mode not in ("dragged", "falling", "jump", "chase"):
@@ -587,6 +640,12 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
             self.blit(ANGER_MARK, OFF_X + 23, OFF_Y + 4 - round(self.hop))
         if self.mode in ("cowork", "claude_mad"):
             self.blit(LAPTOP, OFF_X + 8, OFF_Y + 24 - round(self.hop))
+        if self.mode == "busy":
+            for p in self.props:
+                if p[0] == "art":
+                    self.blit(p[1], p[2], p[3])
+                else:
+                    self.pix(p[1], p[2], PARTICLE_COLORS[p[3]])
         if self.berry:
             art = self.berry["art"]
             self.blit(art, round(self.berry["x"]) - len(art[0]) // 2, round(self.berry["y"]))
@@ -659,6 +718,7 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
 
     def on_down(self, e):
         self.down, self.dragging = True, False
+        self.drag_trail = [(time.monotonic(), e.x_root, e.y_root)]
         self.start = (e.x_root, e.y_root)
         self.win_start = (self.x, self.y)
 
@@ -666,6 +726,8 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
         if not self.down:
             return
         dx, dy = e.x_root - self.start[0], e.y_root - self.start[1]
+        now = time.monotonic()
+        self.drag_trail = [s for s in self.drag_trail if now - s[0] < 0.15] + [(now, e.x_root, e.y_root)]
         if not self.dragging:
             if abs(dx) + abs(dy) < 4:
                 return
@@ -680,10 +742,22 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
         self.place()
 
     def on_up(self, e):
+        self.user_action = True                   # a click can wake it from a nap you started
+        try:
+            self.handle_up(e)
+        finally:
+            self.user_action = False
+        self.down = self.dragging = False
+
+    def handle_up(self, e):
         if self.dragging:
-            self.fall()
-            if not self.note_throw() and random.random() < 0.3:
-                self.say("dropped", force=True)
+            vx, vy = self.throw_velocity(e)
+            self.fall(vx=vx, vy=vy)
+            if math.hypot(vx, vy) > THROW_SPEED * self.S / 3:      # a real throw: playtime!
+                self.thrown = True
+                self.bond("throws")
+                if random.random() < 0.5:
+                    self.say("thrown", force=True)
         elif self.mode == "chase":
             for _ in range(3):                 # clicking a chasing penguin just makes hearts
                 self.add_heart()
@@ -702,7 +776,21 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
                 self.say("dizzy", force=True)
             else:
                 self.set_mode("happy")
-        self.down = self.dragging = False
+
+    def throw_velocity(self, e):
+        """How fast the mouse was moving when you let go, in pixels per tick (0 if you'd stopped)."""
+        now = time.monotonic()
+        recent = [s for s in self.drag_trail + [(now, e.x_root, e.y_root)] if now - s[0] <= 0.1]
+        if len(recent) < 2:
+            return 0.0, 0.0
+        dt = max(recent[-1][0] - recent[0][0], 1 / 60)
+        vx = (recent[-1][1] - recent[0][1]) / dt * TICK
+        vy = (recent[-1][2] - recent[0][2]) / dt * TICK
+        top = MAX_SPEED * self.S / 3
+        speed = math.hypot(vx, vy)
+        if speed > top:
+            vx, vy = vx * top / speed, vy * top / speed
+        return vx, vy
 
     def on_menu(self, e):
         try:

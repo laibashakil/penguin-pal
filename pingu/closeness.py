@@ -41,6 +41,7 @@ class ClosenessMixin:
         self.last_mx = None
         self.last_mdir = 0
         self.tickle_power = 0        # keep tickling and it laughs too hard
+        self.zone_moves = 0          # wiggles on the other end (head vs tummy) mid-rub
         self.last_stir = 0.0         # last sleep-mumble when you hover over it napping
         self.wakes = []              # times you woke it up (too often = grumpy)
         self.hover_ptr = None        # where the mouse was last time we checked (for cuddles)
@@ -78,7 +79,7 @@ class ClosenessMixin:
                                       "startled", "chase", "gift", "stretch", "claude_mad"):
             return
         angry = self.is_angry()
-        if (not angry and self.mode in ("idle", "walk") and self.is_night()
+        if (not angry and self.mode in ("idle", "walk", "busy") and self.is_night()
                 and time.time() - self.last_goodnight > 1800):
             self.last_goodnight = time.time()      # late at night: say goodnight and tuck in
             self.last_stir = time.time() + 6       # don't mumble over the goodnight right away
@@ -96,12 +97,23 @@ class ClosenessMixin:
         if angry:
             self.angry_hover(e, row)
             return
-        if self.mode == "laugh":                   # it already said stop...
+        zone = "tummy" if row >= 20 else "head"
+        m = self.mode
+        if m in ("giggle", "laugh", "pet"):
+            if zone != ("head" if m == "pet" else "tummy"):
+                # slid over to the other end mid-rub: a few wiggles there and it switches
+                self.zone_moves += 1
+                if self.zone_moves >= 3:
+                    self.zone_moves = 0
+                    self.pet_moves = []
+                    self.start_rub(zone)
+                return
+            self.zone_moves = 0
+        if m == "laugh":                           # it already said stop...
             self.note_laugh_tickle()
             return
         self.pet_moves = [t for t in self.pet_moves if now - t < 1.2] + [now]
         wiggles = len(self.pet_moves)
-        m = self.mode
 
         if m == "sleep":
             if wiggles >= 4:
@@ -125,19 +137,31 @@ class ClosenessMixin:
             return
         if wiggles >= 5:
             self.pet_moves = []
-            if row >= 20:                          # tummy and feet
-                self.tickle_power = 0
-                self.set_mode("giggle")
-                self.bond("tickles")
-                if random.random() < 0.7:
-                    self.say("tickle", force=True)
-            else:                                  # head
-                self.set_mode("pet")
-                self.bond("pets")
-                if random.random() < 0.5:
-                    self.say("pet", force=True)
+            self.start_rub(zone)
+
+    def start_rub(self, zone):
+        """Tummy (and feet) = tickles, head = pats."""
+        self.tickle_power = 0
+        if zone == "tummy":
+            self.set_mode("giggle")
+            self.bond("tickles")
+            if random.random() < 0.7:
+                self.say("tickle", force=True)
+        else:
+            self.set_mode("pet")
+            self.bond("pets")
+            if random.random() < 0.5:
+                self.say("pet", force=True)
 
     def wake_up(self):
+        self.deep_nap = False
+        self.user_action = True
+        try:
+            self.wake_from_nap()
+        finally:
+            self.user_action = False
+
+    def wake_from_nap(self):
         now = time.time()
         self.wakes = [t for t in self.wakes if now - t < 600] + [now]
         self.away = False
@@ -171,7 +195,7 @@ class ClosenessMixin:
             return
         self.still_ticks = self.still_ticks + 3 if pos == self.hover_ptr else 0
         self.hover_ptr = pos
-        if self.mode in ("idle", "walk") and self.still_ticks >= 45 and not self.down:
+        if self.mode in ("idle", "walk", "busy") and self.still_ticks >= 45 and not self.down:
             self.set_mode("cuddle")
             self.bond("cuddles", 2)
             if random.random() < 0.6:
@@ -235,7 +259,7 @@ class ClosenessMixin:
         if self.bday_cache and self.mode == "idle" and random.random() < 0.01:
             self.set_mode("celebrate")             # birthday confetti every couple of minutes
         if (cfg.TYPING_BUDDY and self.no_type_secs >= cfg.BORED_AFTER_MIN * 60 and self.mode in ("idle", "walk")
-                and not self.cc_sessions and not self.pomo.in_focus()):
+                and not self.cc_sessions and not self.pomo.in_focus() and not self.corner):
             self.no_type_secs = 0.0
             self.seek_line = "bored"
             self.set_mode("seek")
@@ -246,9 +270,9 @@ class ClosenessMixin:
 
     def maybe_good_morning(self, idle):
         """First time you're active each morning: stretch, yawn, good morning."""
-        if idle > 2 or not self.morning_pending():
+        if idle > 2 or self.in_deep_nap() or not self.morning_pending():
             return False
-        if self.mode not in ("idle", "walk", "sleep", "cuddle", "wave", "seek"):
+        if self.mode not in ("idle", "walk", "sleep", "cuddle", "wave", "seek", "busy", "homing"):
             return False
         self.stats["morning"] = datetime.date.today().isoformat()
         self.save_stats()

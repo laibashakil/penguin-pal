@@ -668,7 +668,8 @@ LAPTOP = ["..oooooooooooo..",
 PARTICLE_COLORS = {"g": "#7ed6a5", "G": "#4fa97c", "r": "#ff5a8c", "R": "#e0306e",
                    "w": "#ffffff", "k": PINK, "o": "#6b3a5e", "y": "#ffc8e1",
                    "h": "#ff5a96", "M": "#baa0f0",
-                   "f": "#7ec8ff", "F": "#4a9fe0", "Y": "#ffe278", "s": "#e8b27a"}
+                   "f": "#7ec8ff", "F": "#4a9fe0", "Y": "#ffe278", "s": "#e8b27a",
+                   "i": "#e6f6ff", "n": "#3d6f9e", "d": "#8a5a3c", "D": "#5b3a29"}
 
 
 FISH = ["....ffff....",
@@ -724,6 +725,36 @@ BLANKET = [".oooooooooooooooooooooo.",
 
 
 NOTE = ["...h.", "...hh", "...h.", ".hhh.", ".hh.."]
+
+
+# corner-mode props (things it plays with when you ask it to stay in a corner)
+ICE_HOLE = [".oooooo.",
+            "oinnnnio",
+            ".oooooo."]
+
+IGLOO = ["..oooo..",          # built from the bottom row up
+         ".oiiiio.",
+         "oiifiiio",
+         "oiinniio",
+         "ofinnifo",
+         "oiinniio"]
+
+BOOK = [".ooooooooo.",
+        "owwwwowwwwo",
+        "owhhwowhhwo",
+        "owwwwowwwwo",
+        "owhhwowhhwo",
+        "owwwwowwwwo",
+        ".ooooooooo."]
+
+MUG = ["oooooo..",
+       "oDDDDo..",
+       "okkkkooo",
+       "okwkko.o",
+       "okkkkooo",
+       ".oooo..."]
+
+SNOWBALL = [".oo.", "owwo", "owfo", ".oo."]
 
 
 # yawn = talking beak with closed eyes
