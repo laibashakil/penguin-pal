@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "penguin-pal"
+dynamic = ["version"]
+description = "Pingu: a pixel-art desktop penguin for Windows that keeps you company and looks after you."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.8"
+dependencies = []
+keywords = ["desktop pet", "desktop companion", "pixel art", "tkinter", "pomodoro", "prayer times", "claude code"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Topic :: Desktop Environment",
+    "Topic :: Games/Entertainment",
+]
+
+[project.urls]
+Homepage = "https://github.com/laibashakil/penguin-pal"
+Issues = "https://github.com/laibashakil/penguin-pal/issues"
+
+[project.gui-scripts]
+pingu = "pingu.app:main"
+
+[tool.setuptools]
+packages = ["pingu"]
+
+[tool.setuptools.dynamic]
+version = { attr = "pingu.__version__" }
