@@ -63,6 +63,8 @@ THROW_SPEED = 6         # px/tick at pixel size 3: faster than this counts as a 
 MAX_SPEED = 40          # px/tick at pixel size 3: the hardest possible throw
 # what it still says in a nap you started: reminders, sleep talk and the pomodoro
 NAP_LINES = ("prayer_", "stand", "water", "pomo_", "stir", "nap")
+REPEAT_AFTER = 45 * 60  # seconds before the exact same line can come up again (if there's another choice)
+TIME_CHAT_EVERY = 20 * 60   # seconds between time-of-day lines ("afternoon slump?" etc.)
 
 
 class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, CornerMixin, DialogsMixin):
@@ -121,6 +123,8 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
         self.shake = 0               # side-to-side wobble (giggling, stomping, grooving)
         self.ptr = (0, 0)            # mouse position this tick
         self.next_chat = 30 * random.randint(25, 50)
+        self.said_at = {}            # line text -> when it was last said (so lines don't repeat too soon)
+        self.last_time_chat = 0.0    # last "good morning / afternoon slump / ..." line
         self.stats = self.load_stats()
         self.init_health()
         self.init_claude()
@@ -227,7 +231,12 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
             return                                # fast asleep: no chatter
         if kind in NICE_LINES:
             self.last_nice = time.time()          # (leaving right after this makes it huffy)
-        text = random.choice(LINES[kind]).replace("{name}", cfg.NAME).replace("{pet}", cfg.PET_NAME)
+        now = time.time()
+        options = LINES[kind]
+        fresh = [t for t in options if now - self.said_at.get(t, 0) > REPEAT_AFTER]
+        line = random.choice(fresh or options)
+        self.said_at[line] = now
+        text = line.replace("{name}", cfg.NAME).replace("{pet}", cfg.PET_NAME)
         for k, v in fmt.items():
             text = text.replace("{" + k + "}", str(v))
         self.bubble.show(text, ticks)
@@ -290,8 +299,11 @@ class Penguin(ModesMixin, HealthMixin, ClaudeMixin, ClosenessMixin, AngerMixin, 
             kind = "loved"
         elif self.platform and r < 0.3:
             kind = "window"
-        elif r < 0.6:
-            kind = self.time_kind()
+        elif r < 0.45 and now - self.last_time_chat > TIME_CHAT_EVERY:
+            self.last_time_chat = now
+            kind = self.time_kind()               # morning / afternoon / evening... now and then
+        elif r < 0.8:
+            kind = random.choice(("affirm", "affirm", "love_note"))
         else:
             kind = "any"
         self.say(kind, force=force)

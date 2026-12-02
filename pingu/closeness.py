@@ -198,8 +198,7 @@ class ClosenessMixin:
         if self.mode in ("idle", "walk", "busy") and self.still_ticks >= 45 and not self.down:
             self.set_mode("cuddle")
             self.bond("cuddles", 2)
-            if random.random() < 0.6:
-                self.say("cuddle", force=True)
+            self.say("cuddle", force=True, ticks=200)
 
     @staticmethod
     def is_night():
