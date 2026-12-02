@@ -67,7 +67,7 @@ Everything works with just your mouse, and you don't even have to click:
 | **Move your mouse** anywhere | Its eyes follow your cursor around the screen. |
 | **Wiggle the mouse over its head** | Head pats! It bounces and floats hearts. |
 | **Wiggle the mouse over its tummy** | It giggles and wobbles. Keep going and it laughs so hard it can't breathe. Keep going after *that* and it gets angry. |
-| **Rest the mouse on it** | A cuddle: it closes its eyes and leans in. Stay 40 seconds and it falls asleep in your hand. |
+| **Rest the mouse on it** | Love-note time: it closes its eyes, floats hearts and whispers a sweet note or an affirmation, with a new one every 10 seconds you stay. Stay 40 seconds and it falls asleep in your hand. |
 | **Hover over it while it naps** | It mumbles in its sleep (*"...strawberries..."*). Wiggle to wake it up. |
 | **Hover over it late at night** | It says goodnight and tucks itself in under a blanket. |
 | **Click** | A happy hop. Five quick clicks make it dizzy. |
@@ -81,7 +81,7 @@ Everything works with just your mouse, and you don't even have to click:
 ### 🐧 Keeps you company
 
 - **Lives on your desktop:** walks the taskbar leaving a glitter trail, climbs onto windows and walks along their tops, rides along when you drag a window, and falls off when you minimize it.
-- **Talks:** one-line speech bubbles that know the time of day, Fridays, what you're doing and how it feels.
+- **Talks:** one-line speech bubbles that know the time of day, Fridays, what you're doing and how it feels. Most of its chatter is encouragement: affirmations (*"small progress is still progress"*) and little love notes (*"you're the best part of my day"*). Time-of-day lines come up at most every 20 minutes, and no line repeats within 45 minutes.
 - **Notices you:** naps when you step away, welcomes you back, stretches and yawns the first time you're active each morning, and says goodnight at night.
 - **Remembers you:** every pet, tickle, cuddle and snack counts toward **10 friendship levels**, from *new friends* to *penguin family*. It celebrates level-ups, days together (7, 30, 100, 365...) and says *"missed you!!"* if you've been gone a few days.
 - **Has moods:** gets lonely after a long time without affection (it waddles over to your cursor and looks up at you), and is extra bouncy all day after lots of love.
@@ -133,6 +133,8 @@ Off by default; turn it on in the welcome window or **Settings**.
 ### 🤖 Works with Claude Code
 
 Right-click ▸ **Connect to Claude Code...** (or double-click `connect_claude_code.pyw`), then start a new Claude Code session in the terminal, VS Code or the Claude app.
+
+**More than one Claude account?** If you keep accounts apart with `CLAUDE_CONFIG_DIR` (for example `~/.claude-work` and `~/.claude-personal`), Pingu finds every `~/.claude*` config folder, plus the one `CLAUDE_CONFIG_DIR` points at, and connects all of them. Once you're connected, each time Pingu starts it also connects any new account folder it finds.
 
 | When Claude... | Pingu... |
 |---|---|
@@ -266,14 +268,14 @@ Activity is judged from keyboard and mouse input, so a long video without touchi
 <details>
 <summary><b>Pingu doesn't react to Claude Code</b></summary>
 
-Run **Connect to Claude Code** again, then start a *new* Claude Code session. Check that `%USERPROFILE%\.penguin-pal\events.jsonl` is being written.
+Run **Connect to Claude Code** again and check that every account you use has a ✓, then start a *new* Claude Code session. If your account's config folder isn't under your user folder, start Pingu (or the connector) from a terminal where `CLAUDE_CONFIG_DIR` is set so it can find it. Check that `%USERPROFILE%\.penguin-pal\events.jsonl` is being written.
 </details>
 
 <details>
 <summary><b>How do I uninstall it?</b></summary>
 
 1. Right-click Pingu, untick **Start with Windows**, and choose **Say bye to Pingu (quit)**.
-2. If you connected Claude Code, run **Connect to Claude Code** and choose **No** to disconnect. Your other Claude settings are untouched.
+2. If you connected Claude Code, run **Connect to Claude Code** and choose **No** to disconnect every account. Your other Claude settings are untouched.
 3. Delete the project folder and, if you like, `%USERPROFILE%\.penguin-pal\`.
 </details>
 

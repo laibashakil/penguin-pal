@@ -251,14 +251,15 @@ class ModesMixin:
             self.set_mode(getattr(self, "after_startle", "wave"))
 
     def _mode_cuddle(self):
-        # your mouse is resting on it: eyes closed, leaning in, slow hearts
+        # your mouse is resting on it: eyes closed, slow hearts, whispering love notes
         self.hop = 0
         self.frame = "blink"
         self.cuddle_t += 1
         if self.tick % 18 == 0:
             self.add_heart()
-        if self.cuddle_t == 30 * 10:
-            self.say("cuddle_long", force=True)
+        if self.cuddle_t % (30 * 10) == 0 and self.cuddle_t < 30 * 40:
+            # a new little love note / affirmation every 10 seconds you stay
+            self.say(random.choice(("cuddle_long", "affirm", "love_note")), force=True, ticks=200)
         if self.cuddle_t % (30 * 15) == 0:
             self.bond(None, 1)
         if self.cuddle_t >= 30 * 40:

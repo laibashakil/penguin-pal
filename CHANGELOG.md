@@ -9,6 +9,16 @@ All notable changes to Penguin Pal. Dates are YYYY-MM-DD.
 - **Stay in a corner:** right-click ▸ Stay in a corner ▸ Left or Right. It stops wandering and keeps busy in place: ice fishing, building an igloo, knitting, reading, juggling snowballs and sipping cocoa. It waddles back after you play with it, and only you switch it off.
 - **Tummy rubs vs head pats:** sliding from its tummy up to its head mid-rub now switches tickles to pats (and back), and patting its head calms a laughing fit.
 - **Nap time lasts:** a nap you start from the menu goes on until you wake it. Reminders still show, but nothing else wakes it or makes it cross.
+- **Several Claude accounts:** the connector finds every Claude Code config folder (`~/.claude`, `~/.claude-*` and `CLAUDE_CONFIG_DIR`) and connects all of them. Once you're connected, each start also connects any new account and refreshes stale hooks.
+- **Affirmations and love notes:** most of Pingu's chatter is now encouragement, and resting the mouse on it brings a new love note every 10 seconds.
+
+### Changed
+- Time-of-day lines ("afternoon slump?") come up at most every 20 minutes, and the same line won't repeat within 45 minutes.
+- Resting the mouse on Pingu is love-note time now, not a cuddle.
+- The connector's Yes/No/Cancel dialog lists every account and its status; Cancel leaves everything as it is.
+
+### Fixed
+- The connector didn't recognise hooks it had written as Windows short paths (`PENGUI~1.PY`), so each reconnect added another copy and it never offered to update or disconnect. Old copies are cleaned up now.
 
 ## [4.0.0] - 2026-11-28
 

@@ -60,6 +60,8 @@ def main(argv=None):
     first_run = cfg.is_first_run()
     cfg.load()
     load_custom_lines(cfg.LINES_FILE)
+    from .claude_connect import sync as sync_claude
+    sync_claude()                                  # connected before? connect any new Claude account too
     if args.test:
         cfg.enable_test_mode()
         start_test_prayer()

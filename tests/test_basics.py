@@ -3,13 +3,14 @@ import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import unittest
 
 from helpers import HOME, ROOT, cfg
 
-from pingu import art, claude, lines
+from pingu import art, claude, claude_connect, lines
 
 
 class Config(unittest.TestCase):
@@ -153,6 +154,65 @@ class Claude(unittest.TestCase):
             note = json.loads(f.readline())
         self.assertEqual((note["event"], note["tool_name"], note["file"]), ("PostToolUse", "Edit", "app.py"))
         self.assertNotIn("do not log me", json.dumps(note))      # file contents never stored
+
+
+class ClaudeAccounts(unittest.TestCase):
+    """Two Claude accounts kept apart with CLAUDE_CONFIG_DIR: both must get the hooks."""
+    OTHER = {"hooks": [{"type": "command", "command": "notify.ps1"}]}
+
+    def setUp(self):
+        self.dirs = [os.path.join(HOME, n) for n in (".claude", ".claude-work", ".claude-personal")]
+        for d in self.dirs:
+            shutil.rmtree(d, ignore_errors=True)
+            os.makedirs(os.path.join(d, "projects"))
+        old = "C:/py/pythonw.exe C:/Users/me/PENGUI~1/PENGUI~1.PY Stop"      # written by older versions
+        self.write(self.dirs[1], {"model": "opus", "hooks": {"Stop": [self.OTHER] + [
+            {"hooks": [{"type": "command", "command": old}]}] * 4}})
+        if os.path.exists(claude_connect.KNOWN_DIRS_FILE):
+            os.remove(claude_connect.KNOWN_DIRS_FILE)
+
+    def tearDown(self):
+        for d in self.dirs:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def write(self, d, settings):
+        with open(os.path.join(d, "settings.json"), "w", encoding="utf-8") as f:
+            json.dump(settings, f)
+
+    def read(self, d):
+        return claude_connect.load_settings(os.path.join(d, "settings.json"))
+
+    def test_finds_every_account(self):
+        found = {os.path.basename(d) for d in claude_connect.config_dirs()}
+        self.assertLessEqual({".claude", ".claude-work", ".claude-personal"}, found)
+
+    def test_recognises_old_short_path_hooks(self):
+        self.assertTrue(claude_connect.connected(self.read(self.dirs[1])))
+        self.assertFalse(claude_connect.connected(self.read(self.dirs[2])))
+
+    def test_connect_all_then_sync_then_disconnect(self):
+        self.assertEqual(claude_connect.connect_all(), {})
+        for d in self.dirs:
+            s = self.read(d)
+            self.assertTrue(claude_connect.up_to_date(s), d)
+            for ev in claude_connect.EVENTS:
+                self.assertEqual(sum(claude_connect.is_ours(g) for g in s["hooks"][ev]), 1, (d, ev))
+        work = self.read(self.dirs[1])
+        self.assertEqual(work["model"], "opus")                 # the rest of your settings stays
+        self.assertIn(self.OTHER, work["hooks"]["Stop"])         # and so do your other hooks
+        self.assertEqual(claude_connect.sync(), [])              # nothing to do
+        self.write(self.dirs[2], {})                             # an account lost its hooks
+        self.assertEqual([os.path.basename(d) for d in claude_connect.sync()], [".claude-personal"])
+        self.assertTrue(claude_connect.up_to_date(self.read(self.dirs[2])))
+        self.assertEqual(claude_connect.disconnect_all(), {})
+        for d in self.dirs:
+            self.assertFalse(claude_connect.connected(self.read(d)), d)
+        self.assertEqual(self.read(self.dirs[1])["hooks"]["Stop"], [self.OTHER])
+
+    def test_sync_leaves_unconnected_people_alone(self):
+        self.write(self.dirs[1], {"model": "opus"})
+        self.assertEqual(claude_connect.sync(), [])
+        self.assertFalse(os.path.exists(os.path.join(self.dirs[0], "settings.json")))
 
 
 if __name__ == "__main__":
